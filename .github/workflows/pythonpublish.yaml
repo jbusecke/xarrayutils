@@ -41,7 +41,7 @@ jobs:
           else
             echo "✅ Looks good"
           fi
-      - uses: actions/upload-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
           name: releases
           path: dist
@@ -54,7 +54,7 @@ jobs:
         name: Install Python
         with:
           python-version: 3.9
-      - uses: actions/download-artifact@v3
+      - uses: actions/download-artifact@v4
         with:
           name: releases
           path: dist
@@ -62,53 +62,22 @@ jobs:
         run: |
           ls -ltrh
           ls -ltrh dist
-  upload-to-testpypi:
-    needs: test-built-dist
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v3
-        with:
-          name: releases
-          path: dist
-      - name: Publish package to TestPyPI
-        uses: pypa/gh-action-pypi-publish@v1.6.4
-        with:
-          user: __token__
-          repository_url: https://test.pypi.org/legacy/
-          password: ${{ secrets.TESTPYPI_TOKEN }}
-          verbose: true
   upload-to-pypi:
-    needs: upload-to-testpypi
+    needs: test-built-dist
     if: "!github.event.release.prerelease"
     runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
     steps:
-      - uses: actions/download-artifact@v3
+      - uses: actions/download-artifact@v4
         with:
           name: releases
           path: dist
       - name: Publish package to PyPI
-        uses: pypa/gh-action-pypi-publish@v1.6.4
+        uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          user: __token__
-          password: ${{ secrets.PYPI_TOKEN }}
           verbose: true
-  check-version-testpypi:
-      needs: upload-to-testpypi
-      runs-on: ubuntu-latest
-      steps:
-        - name: Check uploaded testpypi package
-          run: |
-            sleep 30
-            python -m pip install --upgrade pip
-            pip cache purge
-            # This is kind of stupid, but the only way I got this to work with the latest versions on testpypi
-            # If I used: python -m pip install --extra-index-url https://test.pypi.org/simple --upgrade xarrayutils
-            # It would grab an older cmip6_pp version and with `--index-url=...` I cant get the proper dependencies from pypi
-            # So I am installing the dependencies manually from pypi and the newest version from testpypi...not sure if this
-            # defeats the purpose, but I am frankly fed up with this shit!
-            python -m pip install xarray dask numpy scipy
-            python -m pip install --index-url https://test.pypi.org/simple --upgrade xarrayutils --pre
-            python -c "import xarrayutils;print(xarrayutils.__version__)"
   check-version-pypi:
     needs: upload-to-pypi
     runs-on: ubuntu-latest
